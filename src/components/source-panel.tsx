@@ -51,7 +51,7 @@ export function SourcePanel({ configured, current, historyCount, sync }: Props) 
       <PageHeader
         eyebrow="Pilotage"
         title="Source des données"
-        description={<>Les commandes sont lues <strong>directement depuis Redash</strong>, en continu et sans fichier Excel. Seuls les <strong>Hyper magasins</strong> sont conservés ; chaque ligne va au magasin de sa colonne <strong>Store</strong>.</>}
+        description="Synchronisation automatique des commandes depuis Redash, en continu."
       />
 
       {(error || info) && (
@@ -61,7 +61,7 @@ export function SourcePanel({ configured, current, historyCount, sync }: Props) 
       )}
 
       {!configured && (
-        <div className="flex gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm text-[#7a5d2e]">
+        <div className="flex gap-3 rounded-xl border border-accent/40 bg-accent/10 p-4 text-sm text-accent-ink">
           <TriangleAlert size={18} className="mt-0.5 shrink-0" />
           <p>
             Source non configurée : ajoutez la variable d'environnement <code className="rounded bg-white/60 px-1">REDASH_CSV_URL</code> (lien

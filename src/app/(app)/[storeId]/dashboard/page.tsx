@@ -63,10 +63,10 @@ export default async function DashboardPage({ params, searchParams }: PageProps)
 
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <KpiCard label="Commandes reçues" value={received} hint={others > 0 ? `${others} autre(s) statut(s)` : undefined} />
-        <KpiCard label="Commandes acceptées" value={totalOrders} hint={`dont ${late} en retard`} />
-        <KpiCard label="Commandes annulées" value={cancelled} hint="Exclues du dispatch" />
+        <KpiCard tone="primary" label="Commandes acceptées" value={totalOrders} hint={`dont ${late} en retard`} />
+        <KpiCard tone="danger" label="Commandes annulées" value={cancelled} hint="Exclues du dispatch" />
         <KpiCard label="Total articles" value={fmt(totalArticles)} />
-        <KpiCard label="Pickers alloués" value={pickers} />
+        <KpiCard tone="violet" label="Pickers alloués" value={pickers} />
         <KpiCard
           label="Commandes distribuées"
           value={distributedOrders}
@@ -96,11 +96,11 @@ export default async function DashboardPage({ params, searchParams }: PageProps)
                   const max = Math.max(1, ...stored.result.pickers.map((x) => x.workedArticles));
                   return (
                     <div key={p.picker} className="grid grid-cols-[5rem_1fr_4rem] items-center gap-3 text-sm">
-                      <span>Picker {p.picker}</span>
-                      <div className="h-3 overflow-hidden rounded bg-muted">
-                        <div className="h-full rounded bg-primary" style={{ width: `${(p.workedArticles / max) * 100}%` }} />
+                      <span className="font-semibold">Picker {p.picker}</span>
+                      <div className="h-3 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${(p.workedArticles / max) * 100}%` }} />
                       </div>
-                      <span className="text-right tabular-nums text-muted-foreground">{fmt(p.workedArticles)}</span>
+                      <span className="num-mono text-right font-bold">{fmt(p.workedArticles)}</span>
                     </div>
                   );
                 })}

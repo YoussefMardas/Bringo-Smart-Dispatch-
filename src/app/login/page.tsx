@@ -1,60 +1,51 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { loginAction, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 
 export default function LoginPage() {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, {});
+  const [show, setShow] = useState(false);
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
-      <section className="relative hidden overflow-hidden bg-sidebar p-14 text-white lg:flex lg:flex-col lg:justify-between">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-accent/15 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-32 right-0 h-[28rem] w-[28rem] rounded-full bg-primary/60 blur-3xl" />
-        <div className="relative flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-[#8a6a35] font-display text-xl text-white shadow-lg shadow-black/30">
-            B
-          </span>
-          <span className="font-display text-xl font-light tracking-wide">Bringo</span>
+    <main className="flex min-h-screen items-center justify-center bg-background p-4">
+      <div className="animate-rise w-full max-w-[26rem] rounded-3xl border border-border bg-card p-8 shadow-lift sm:p-10">
+        <div className="flex flex-col items-center text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-2xl font-bold text-primary-foreground shadow-sm">B</span>
+          <h1 className="mt-5 text-2xl font-bold tracking-tight">
+            Bringo <span className="text-accent-ink">Dispatch</span>
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">Connectez-vous pour accéder à l&apos;outil.</p>
         </div>
-        <div className="relative max-w-md animate-rise">
-          <p className="mb-5 flex items-center gap-3 text-[11px] uppercase tracking-[0.22em] text-accent">
-            <span className="h-px w-8 bg-accent/70" /> Smart Dispatch
-          </p>
-          <h2 className="font-display text-5xl font-light leading-[1.1] tracking-tight">
-            Chaque commande,
-            <br />
-            au bon picker.
-          </h2>
-          <p className="mt-6 text-sm leading-relaxed text-white/60">
-            Une répartition équilibrée, des renforts anticipés et des données toujours à jour, magasin par magasin.
-          </p>
-        </div>
-        <p className="relative text-xs text-white/35">© Bringo — Opérations E-commerce</p>
-      </section>
-
-      <section className="flex items-center justify-center p-8">
-        <div className="animate-rise w-full max-w-sm" style={{ ["--d" as string]: "120ms" }}>
-          <h1 className="font-display text-3xl font-light tracking-tight">Connexion</h1>
-          <p className="mt-2 text-sm text-muted-foreground">Accédez à votre espace de dispatch.</p>
-          <form action={action} className="mt-10 flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email">E-mail</Label>
-              <Input id="email" name="email" type="email" autoComplete="email" required />
+        <form action={action} className="mt-8 flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="email">Identifiant</Label>
+            <Input id="email" name="email" type="email" autoComplete="email" placeholder="prenom@entreprise.com" required />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="password">Mot de passe</Label>
+            <div className="relative">
+              <Input id="password" name="password" type={show ? "text" : "password"} autoComplete="current-password" className="pr-11" required />
+              <button
+                type="button"
+                aria-label={show ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                onClick={() => setShow((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {show ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="password">Mot de passe</Label>
-              <Input id="password" name="password" type="password" autoComplete="current-password" required />
-            </div>
-            {state.error && <p className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">{state.error}</p>}
-            <Button type="submit" disabled={pending} className="mt-1 h-11">
-              {pending ? "Connexion…" : "Se connecter"}
-            </Button>
-          </form>
-        </div>
-      </section>
+          </div>
+          {state.error && <p className="rounded-xl bg-destructive/10 px-3.5 py-2.5 text-sm text-destructive">{state.error}</p>}
+          <Button type="submit" disabled={pending} className="mt-1 h-12 text-[15px]">
+            {pending ? "Connexion…" : "Se connecter"}
+          </Button>
+        </form>
+        <p className="label-mono mt-8 text-center text-[9.5px]">© Bringo — Opérations e-commerce</p>
+      </div>
     </main>
   );
 }

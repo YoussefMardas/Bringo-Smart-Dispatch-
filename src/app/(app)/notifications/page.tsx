@@ -2,6 +2,7 @@ import { portalBase } from "@/lib/portal";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
+import { LocalTime } from "@/components/local-time";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,6 @@ export default async function NotificationsPage() {
     take: 100,
     include: { store: { select: { name: true } } },
   });
-  const fmt = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Casablanca" });
 
   return (
     <div className="space-y-8">
@@ -34,7 +34,7 @@ export default async function NotificationsPage() {
               <p className="text-sm font-medium">{n.title}</p>
               <p className="mt-0.5 text-sm text-muted-foreground">{n.message}</p>
             </div>
-            <time className="shrink-0 text-xs text-muted-foreground">{fmt.format(n.createdAt)}</time>
+            <time className="shrink-0 text-xs text-muted-foreground"><LocalTime iso={n.createdAt.toISOString()} timeStyle="short" /></time>
           </div>
         ))}
       </Card>

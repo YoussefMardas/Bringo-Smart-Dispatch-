@@ -153,7 +153,7 @@ export function LiveStatus({ showBell }: { showBell: boolean }) {
   return (
     <div className="flex items-center gap-2">
       <div
-        className="flex items-center gap-3 rounded-full border border-border/80 bg-card/80 py-1.5 pl-3 pr-4 shadow-xs"
+        className="flex h-10 items-center gap-2.5 rounded-xl border border-border bg-card px-3"
         title={failed && data?.lastError ? data.lastError : state.sub}
         aria-live="polite"
       >
@@ -164,9 +164,9 @@ export function LiveStatus({ showBell }: { showBell: boolean }) {
         ) : (
           <span className={cn("h-2 w-2 rounded-full", dot)} />
         )}
-        <span className="leading-tight">
-          <span className="block text-xs font-medium">{state.label}</span>
-          {state.sub && <span className="block text-[11px] text-muted-foreground">{state.sub}</span>}
+        <span className="hidden leading-tight sm:block">
+          <span className="label-mono block text-[10px] text-foreground">{state.label}</span>
+          {state.sub && <span className="hidden max-w-[15rem] truncate text-[11px] text-muted-foreground xl:block">{state.sub}</span>}
         </span>
       </div>
 
@@ -176,19 +176,19 @@ export function LiveStatus({ showBell }: { showBell: boolean }) {
             type="button"
             aria-label="Notifications"
             onClick={() => setOpen((o) => !o)}
-            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border/80 bg-card/80 shadow-xs transition-all hover:border-foreground/20 hover:bg-card"
+            className="relative flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-card transition-all hover:border-primary/40 hover:bg-muted"
           >
             <Bell size={16} />
             {(data?.unread ?? 0) > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-semibold text-white ring-2 ring-background">
+              <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-[#1b1203] ring-2 ring-card">
                 {data!.unread > 99 ? "99+" : data!.unread}
               </span>
             )}
           </button>
           {open && (
-            <div className="animate-toast absolute right-0 top-12 z-50 w-[24rem] overflow-hidden rounded-2xl border border-border bg-card shadow-lift">
+            <div className="animate-toast absolute right-0 top-12 z-50 w-[min(24rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-border bg-card shadow-lift">
               <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-                <p className="font-display text-base">Notifications</p>
+                <p className="text-base font-bold">Notifications</p>
                 <button
                   type="button"
                   className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
@@ -227,7 +227,7 @@ export function LiveStatus({ showBell }: { showBell: boolean }) {
       )}
 
       {/* Toasts : une notification reçue apparaît sans action de l'utilisateur */}
-      <div className="pointer-events-none fixed right-6 top-20 z-[60] flex w-[22rem] flex-col gap-2">
+      <div className="pointer-events-none fixed right-4 top-20 z-[60] flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2">
         {toasts.map((n) => (
           <div key={n.id} className="animate-toast pointer-events-auto rounded-xl border border-border bg-card p-4 shadow-lift">
             <div className="flex items-start gap-3">

@@ -1,26 +1,28 @@
-import { Card } from "@/components/ui/card";
-
-/** Carte indicateur : `index` décale l'animation d'entrée pour une apparition en cascade. */
+/** Carte indicateur : fond teinté, libellé à chasse fixe, grand chiffre ; `tone` colore le chiffre, `active` l'entoure. */
 export function KpiCard({
   label,
   value,
   hint,
   index = 0,
+  tone = "default",
+  active = false,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   index?: number;
+  tone?: "default" | "violet" | "danger" | "success" | "primary";
+  active?: boolean;
 }) {
+  const color = { default: "text-foreground", violet: "text-violet", danger: "text-destructive", success: "text-success", primary: "text-primary" }[tone];
   return (
-    <Card
-      className="animate-rise group relative overflow-hidden p-5 hover:shadow-lift"
+    <div
+      className={`animate-rise rounded-2xl border bg-muted p-5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-soft ${active ? "border-primary ring-1 ring-primary" : "border-border"}`}
       style={{ ["--d" as string]: `${index * 70}ms` }}
     >
-      <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
-      <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted-foreground">{label}</p>
-      <p className="mt-3 font-display text-4xl font-light leading-none tracking-tight tabular-nums">{value}</p>
-      {hint && <p className="mt-2.5 text-xs text-muted-foreground">{hint}</p>}
-    </Card>
+      <p className="label-mono">{label}</p>
+      <p className={`mt-2.5 text-[2.1rem] font-bold leading-none tracking-tight tabular-nums ${color}`}>{value}</p>
+      {hint && <p className="mt-2.5 text-xs leading-snug text-muted-foreground">{hint}</p>}
+    </div>
   );
 }

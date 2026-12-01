@@ -97,7 +97,7 @@ export function ResultView({ result, orders, minutesPerArticle }: ResultViewProp
             <ol className="flex flex-col gap-2">
               {result.assists.map((a, i) => (
                 <li key={i} className="flex items-start gap-3 text-sm">
-                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20 text-xs font-semibold text-[#7a5d2e]">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20 text-xs font-semibold text-accent-ink">
                     {i + 1}
                   </span>
                   <span>
@@ -138,7 +138,7 @@ function WorkloadBars({ result }: { result: DistributionResult }) {
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
                 <div className="h-3 flex-1 overflow-hidden rounded bg-muted">
-                  <div className="h-full rounded bg-stone-400 bar-grow" style={{ width: pct(p.assignedArticles) }} />
+                  <div className="h-full rounded bg-primary/45 bar-grow" style={{ width: pct(p.assignedArticles) }} />
                 </div>
                 <span className="w-24 text-right text-xs tabular-nums text-muted-foreground">
                   {p.assignedArticles} affectés
@@ -156,7 +156,7 @@ function WorkloadBars({ result }: { result: DistributionResult }) {
         ))}
       </div>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground">
-        <Legend color="bg-stone-400" label="Affectation initiale" />
+        <Legend color="bg-primary/45" label="Affectation initiale" />
         <Legend color="bg-primary" label="Préparé (commandes propres)" />
         <Legend color="bg-accent" label="Préparé en renfort" />
         <span>Charge moyenne idéale : {fmt(avg)} articles</span>
@@ -191,7 +191,7 @@ function Timeline({ result, minutesPerArticle }: { result: DistributionResult; m
                   key={i}
                   title={`${s.reference} — ${s.kind === "assist" ? "renfort" : "commande propre"} (${min(s.start)} → ${min(s.end)})`}
                   className={`absolute top-0.5 bottom-0.5 overflow-hidden rounded px-1 text-[10px] leading-6 ${
-                    s.kind === "assist" ? "bg-accent text-white" : "bg-primary text-primary-foreground"
+                    s.kind === "assist" ? "bg-accent text-[#1b1203]" : "bg-primary text-primary-foreground"
                   }`}
                   style={{ left: `${(s.start / total) * 100}%`, width: `${((s.end - s.start) / total) * 100}%` }}
                 >

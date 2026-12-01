@@ -1,8 +1,9 @@
 @import "tailwindcss";
 
 /*
- * Identité visuelle : ivoire chaud, encre profonde, vert forêt et or champagne.
- * Sobre, aéré, typographie fine ; animations discrètes (désactivées si l'utilisateur le demande).
+ * Identité visuelle : bleu marine, orange ambré, fonds bleu-gris très clairs, cartes blanches très arrondies.
+ * DM Sans pour le texte, police à chasse fixe pour les petits libellés en capitales et les chiffres secondaires.
+ * Mode sombre : classe `dark` sur <html> (bouton dans l'en-tête, choix mémorisé).
  */
 @theme inline {
   --color-background: var(--background);
@@ -14,30 +15,68 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-violet: var(--violet);
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
-  --shadow-soft: 0 1px 2px rgba(20, 24, 22, 0.04), 0 12px 32px -16px rgba(20, 24, 22, 0.12);
-  --shadow-lift: 0 2px 4px rgba(20, 24, 22, 0.05), 0 18px 40px -18px rgba(20, 24, 22, 0.2);
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --shadow-soft: 0 1px 2px rgba(15, 27, 61, 0.04), 0 10px 30px -14px rgba(15, 27, 61, 0.12);
+  --shadow-lift: 0 2px 4px rgba(15, 27, 61, 0.05), 0 20px 44px -18px rgba(15, 27, 61, 0.22);
 }
 
 :root {
-  --background: #f7f5f1;
-  --foreground: #161a18;
+  --background: #f4f6fb;
+  --foreground: #0f1b3d;
   --card: #ffffff;
-  --muted: #f0ede7;
-  --muted-foreground: #6c716d;
-  --border: #e9e5dd;
-  --primary: #153a34;
-  --primary-foreground: #f8f6f1;
-  --accent: #b8935a;
-  --destructive: #a9382f;
-  --success: #2f7a5f;
-  --sidebar: #0f1513;
-  --sidebar-foreground: #aeb6b0;
+  --muted: #eef1f8;
+  --muted-foreground: #5b6784;
+  --border: #e2e7f1;
+  --primary: #1e3a8a;
+  --primary-foreground: #ffffff;
+  --accent: #f59e0b;
+  --accent-ink: #b45309;
+  --violet: #6d28d9;
+  --destructive: #b91c1c;
+  --success: #059669;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #5b6784;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0a1020;
+  --foreground: #e8ecf8;
+  --card: #111a30;
+  --muted: #18233f;
+  --muted-foreground: #93a0c0;
+  --border: #243055;
+  --primary: #3b5bdb;
+  --primary-foreground: #ffffff;
+  --accent: #fbbf24;
+  --accent-ink: #fbbf24;
+  --violet: #a78bfa;
+  --destructive: #f87171;
+  --success: #34d399;
+  --sidebar: #111a30;
+  --sidebar-foreground: #93a0c0;
+}
+
+/* Petit libellé en capitales à chasse fixe (en-têtes de tableau, titres de cartes, indicateurs) */
+.label-mono {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.num-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 html {
@@ -49,11 +88,10 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-feature-settings: "cv11", "ss01";
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 /* Entrée douce du contenu (template de page) et des cartes KPI en cascade */

@@ -1,3 +1,4 @@
+import { LocalTime } from "@/components/local-time";
 import { portalBase } from "@/lib/portal";
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
@@ -53,11 +54,7 @@ export default async function HistoryPage({ params }: { params: Promise<{ storeI
                     <TD className="text-right tabular-nums">{d.pickerCount}</TD>
                     <TD className="text-muted-foreground">
                       {d.createdBy?.name ?? "—"} ·{" "}
-                      {new Intl.DateTimeFormat("fr-FR", {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                        timeZone: "Africa/Casablanca",
-                      }).format(d.createdAt)}
+                      <LocalTime iso={d.createdAt.toISOString()} timeStyle="short" />
                     </TD>
                     <TD className="text-right">
                       <Link href={`${base}/${storeId}/history/${d.id}`} className="text-primary underline">

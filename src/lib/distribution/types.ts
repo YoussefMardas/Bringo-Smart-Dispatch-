@@ -31,7 +31,7 @@ export interface DistributionOptions {
 /** Répartition initiale : un tableau par picker contenant les ids de commandes. */
 export type Assignment = string[][];
 
-export type Strategy = "best-fit" | "lpt" | "manual";
+export type Strategy = "flexible" | "best-fit" | "lpt" | "manual";
 
 export interface AssistEvent {
   /** Instant (en unités d'articles : 1 picker = 1 article / unité de temps). */

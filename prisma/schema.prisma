@@ -96,6 +96,8 @@ model Distribution {
   makespan      Float
   strategy      String
   result        Json
+  /// Suivi en direct : noms des pickers, statut de chaque commande, réglages manuels (voir src/lib/tracking.ts)
+  progress      Json?
   createdById   String?
   createdBy     User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
   createdAt     DateTime @default(now())

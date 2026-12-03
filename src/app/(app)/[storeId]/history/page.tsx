@@ -40,7 +40,7 @@ export default async function HistoryPage({ params }: { params: Promise<{ storeI
                   <TH className="text-right">Commandes</TH>
                   <TH className="text-right">Articles</TH>
                   <TH className="text-right">Pickers</TH>
-                  <TH>Enregistrée par</TH>
+                  <TH>Générée par</TH>
                   <TH />
                 </TR>
               </THead>

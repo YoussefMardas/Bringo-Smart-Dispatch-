@@ -10,6 +10,8 @@ import { getSlotOptions } from "@/lib/slot-options";
 import { fmt, fmtMinutes } from "@/lib/utils";
 import type { StoredDistribution } from "@/lib/stored";
 import { SlotPicker } from "@/components/slot-picker";
+import { GenerateForm } from "@/components/distribution/generate-form";
+import { normalizeProgress, pickerLabel } from "@/lib/tracking";
 import { KpiCard } from "@/components/kpi-card";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -54,6 +56,7 @@ export default async function DashboardPage({ params, searchParams }: PageProps)
   const stored = latest ? (latest.result as unknown as StoredDistribution) : null;
   const minutesPerArticle = stored?.minutesPerArticle ?? 1;
   const query = `?date=${date}&slot=${encodeURIComponent(slot)}`;
+  const names = stored ? normalizeProgress(latest?.progress, stored.result.pickers.map((p) => p.orderIds)).pickerNames : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -95,8 +98,8 @@ export default async function DashboardPage({ params, searchParams }: PageProps)
                 {stored.result.pickers.map((p) => {
                   const max = Math.max(1, ...stored.result.pickers.map((x) => x.workedArticles));
                   return (
-                    <div key={p.picker} className="grid grid-cols-[5rem_1fr_4rem] items-center gap-3 text-sm">
-                      <span className="font-semibold">Picker {p.picker}</span>
+                    <div key={p.picker} className="grid grid-cols-[7rem_1fr_4rem] items-center gap-3 text-sm">
+                      <span className="truncate font-semibold">{pickerLabel(names, p.picker)}</span>
                       <div className="h-3 overflow-hidden rounded-full bg-muted">
                         <div className="h-full rounded-full bg-primary" style={{ width: `${(p.workedArticles / max) * 100}%` }} />
                       </div>
@@ -106,19 +109,25 @@ export default async function DashboardPage({ params, searchParams }: PageProps)
                 })}
               </div>
               <div>
-                <Link href={`${base}/${storeId}/history/${latest.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                  Voir le détail
+                <Link href={`${base}/${storeId}/distribution${query}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  Ouvrir le dispatch
                 </Link>
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-start gap-3">
-              <p className="text-sm text-muted-foreground">Aucune distribution n'a encore été enregistrée pour ce créneau.</p>
-              <Link href={`${base}/${storeId}/distribution${query}`} className={buttonVariants()}>
-                Préparer la distribution
-              </Link>
-            </div>
+            <p className="text-sm text-muted-foreground">Aucune distribution n'a encore été générée pour ce créneau.</p>
           )}
+          <div className="border-t border-border pt-4">
+            <GenerateForm
+              key={latest?.id ?? "new"}
+              storeId={storeId}
+              date={date}
+              slot={slot}
+              orderCount={totalOrders}
+              initialPickers={latest?.pickerCount ?? pickers}
+              regenerate={!!latest}
+            />
+          </div>
         </CardContent>
       </Card>
     </div>

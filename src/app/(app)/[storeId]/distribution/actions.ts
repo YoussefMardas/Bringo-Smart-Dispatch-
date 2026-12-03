@@ -7,18 +7,17 @@ import { requireUser } from "@/lib/auth";
 import { canAccessStore } from "@/lib/permissions";
 import { isDateString, toDbDate } from "@/lib/slots";
 import { MAX_ORDERS_PER_PICKER } from "@/lib/rules";
-import { evaluateAssignment, DEFAULT_MIN_ASSIST_CHUNK } from "@/lib/distribution";
-import type { Strategy } from "@/lib/distribution";
+import { distributeOrders, DEFAULT_MIN_ASSIST_CHUNK } from "@/lib/distribution";
 import type { StoredDistribution } from "@/lib/stored";
 import { DISPATCH_WHERE } from "@/lib/order-status";
 import { bumpVersion } from "@/lib/sync-state";
 import { notifyOps } from "@/lib/notifications";
 import { pickerChangeText } from "@/lib/notification-text";
 import { formatSlot } from "@/lib/slots";
+import { cleanName, defaultProgress, normalizeProgress, type Progress } from "@/lib/tracking";
 
 export type ActionResult<T = undefined> = ({ ok: true } & (T extends undefined ? object : T)) | { ok: false; error: string };
 
-const MAX_ARTICLES = 10_000;
 const MAX_PICKERS = 200;
 
 interface SlotRef {
@@ -40,15 +39,6 @@ function checkSlotRef({ date, slot }: SlotRef): string | null {
   return null;
 }
 
-function checkOrder(reference: string, articles: number): string | null {
-  if (!reference.trim()) return "La référence est obligatoire.";
-  if (reference.trim().length > 40) return "La référence est trop longue (40 caractères maximum).";
-  if (!Number.isInteger(articles) || articles < 1 || articles > MAX_ARTICLES) {
-    return `Le nombre d'articles doit être un entier entre 1 et ${MAX_ARTICLES}.`;
-  }
-  return null;
-}
-
 async function refresh(storeId: string) {
   await bumpVersion(); // les autres comptes ouverts se rafraîchissent automatiquement
   revalidatePath(`/${storeId}/distribution`);
@@ -56,51 +46,24 @@ async function refresh(storeId: string) {
   revalidatePath(`/${storeId}/history`);
 }
 
-function isUniqueViolation(e: unknown): boolean {
-  return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
+/** Seuls le Master Magasin (et le Super Admin) renomment les pickers ; les statuts viennent de Redash, jamais d'une saisie. */
+function assertCanEdit(role: string) {
+  if (role !== "STORE_MASTER" && role !== "SUPER_ADMIN") throw new Error("Seul le Master Magasin peut renommer les pickers.");
 }
 
-// --- Commandes (alimentées uniquement par la source Redash ; pas d'ajout manuel) ---
+const fail = (e: unknown): { ok: false; error: string } => ({
+  ok: false,
+  error: e instanceof Error ? e.message : "Erreur inattendue.",
+});
 
-export async function updateOrderAction(input: {
-  storeId: string;
-  orderId: string;
-  reference: string;
-  articles: number;
-}): Promise<ActionResult> {
-  try {
-    await authorize(input.storeId);
-    const err = checkOrder(input.reference, input.articles);
-    if (err) return { ok: false, error: err };
+// --- Génération ------------------------------------------------------------
 
-    // Le filtre sur storeId empêche de modifier la commande d'un autre magasin.
-    const { count } = await prisma.order.updateMany({
-      where: { id: input.orderId, slot: { storeId: input.storeId } },
-      data: { reference: input.reference.trim(), articles: input.articles },
-    });
-    if (count === 0) return { ok: false, error: "Commande introuvable." };
-    await refresh(input.storeId);
-    return { ok: true };
-  } catch (e) {
-    if (isUniqueViolation(e)) return { ok: false, error: "Cette référence existe déjà pour ce créneau." };
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." };
-  }
-}
-
-export async function deleteOrderAction(input: { storeId: string; orderId: string }): Promise<ActionResult> {
-  try {
-    await authorize(input.storeId);
-    await prisma.order.deleteMany({ where: { id: input.orderId, slot: { storeId: input.storeId } } });
-    await refresh(input.storeId);
-    return { ok: true };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." };
-  }
-}
-
-// --- Pickers ---------------------------------------------------------------
-
-export async function setPickersAction(input: SlotRef & { pickers: number }): Promise<ActionResult> {
+/**
+ * Génère la distribution (stratégie flexible) à partir des commandes en base, l'enregistre
+ * et renvoie son identifiant : l'écran redirige ensuite vers la page de dispatch.
+ * Le serveur relit les commandes lui-même : rien n'est calculé côté client.
+ */
+export async function generateDistributionAction(input: SlotRef & { pickers: number }): Promise<ActionResult<{ id: string }>> {
   try {
     const user = await authorize(input.storeId);
     const err = checkSlotRef(input);
@@ -108,16 +71,72 @@ export async function setPickersAction(input: SlotRef & { pickers: number }): Pr
     if (!Number.isInteger(input.pickers) || input.pickers < 1 || input.pickers > MAX_PICKERS) {
       return { ok: false, error: `Le nombre de pickers doit être un entier entre 1 et ${MAX_PICKERS}.` };
     }
-    const where = { storeId_date_slot: { storeId: input.storeId, date: toDbDate(input.date), slot: input.slot } };
-    const previous = await prisma.workSlot.findUnique({ where, select: { pickers: true } });
-    await prisma.workSlot.upsert({
+    const date = toDbDate(input.date);
+    const where = { storeId_date_slot: { storeId: input.storeId, date, slot: input.slot } };
+    const slot = await prisma.workSlot.findUnique({
       where,
-      update: { pickers: input.pickers },
-      create: { storeId: input.storeId, date: toDbDate(input.date), slot: input.slot, pickers: input.pickers },
+      include: { orders: { where: DISPATCH_WHERE, orderBy: { createdAt: "asc" } } },
+    });
+    if (!slot || slot.orders.length === 0) return { ok: false, error: "Aucune commande à distribuer sur ce créneau." };
+    const orders = slot.orders.map((o) => ({ id: o.id, reference: o.reference, articles: o.articles }));
+    if (orders.length > input.pickers * MAX_ORDERS_PER_PICKER) {
+      return {
+        ok: false,
+        error: `${orders.length} commandes à répartir : avec ${MAX_ORDERS_PER_PICKER} commandes maximum par picker, il faut au moins ${Math.ceil(
+          orders.length / MAX_ORDERS_PER_PICKER,
+        )} pickers.`,
+      };
+    }
+
+    let result;
+    try {
+      result = distributeOrders(orders, {
+        pickers: input.pickers,
+        minAssistChunk: DEFAULT_MIN_ASSIST_CHUNK,
+        maxOrdersPerPicker: MAX_ORDERS_PER_PICKER,
+      });
+    } catch (e) {
+      return fail(e);
+    }
+
+    // Les noms réels déjà saisis pour ce créneau sont conservés d'une génération à l'autre.
+    const previous = await prisma.distribution.findFirst({
+      where: { storeId: input.storeId, date, slot: input.slot },
+      orderBy: { createdAt: "desc" },
+      select: { progress: true },
+    });
+    const previousNames = (previous?.progress as Partial<Progress> | null)?.pickerNames;
+    const queues = result.pickers.map((p) => p.orderIds);
+    const progress = defaultProgress(queues, Array.isArray(previousNames) ? previousNames : []);
+
+    const payload: StoredDistribution = {
+      version: 1,
+      minAssistChunk: DEFAULT_MIN_ASSIST_CHUNK,
+      minutesPerArticle: 1,
+      orders,
+      result,
+    };
+    const before = slot.pickers;
+    const saved = await prisma.$transaction(async (tx) => {
+      await tx.workSlot.update({ where: { id: slot.id }, data: { pickers: input.pickers } });
+      return tx.distribution.create({
+        data: {
+          storeId: input.storeId,
+          date,
+          slot: input.slot,
+          orderCount: result.totalOrders,
+          totalArticles: result.totalArticles,
+          pickerCount: input.pickers,
+          makespan: result.makespan,
+          strategy: result.strategy,
+          result: payload as unknown as Prisma.InputJsonValue,
+          progress: progress as unknown as Prisma.InputJsonValue,
+          createdById: user.id,
+        },
+      });
     });
 
     // Un Master Magasin qui change le nombre de pickers prévient le Master Opérations E-commerce.
-    const before = previous?.pickers ?? 0;
     if (user.role === "STORE_MASTER" && before !== input.pickers) {
       const store = await prisma.store.findUnique({ where: { id: input.storeId }, select: { name: true } });
       const text = pickerChangeText({
@@ -131,77 +150,53 @@ export async function setPickersAction(input: SlotRef & { pickers: number }): Pr
       await notifyOps({ type: "pickers_changed", storeId: input.storeId, ...text });
     }
     await refresh(input.storeId);
-    return { ok: true };
+    return { ok: true, id: saved.id };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." };
+    return fail(e);
   }
 }
 
-// --- Historique ------------------------------------------------------------
+// --- Suivi : noms des pickers (les statuts viennent de Redash) --------------
 
 /**
- * Enregistre une distribution. Le serveur ne fait pas confiance au résultat calculé
- * côté client : il relit les commandes en base, valide l'affectation et recalcule.
+ * Lit la distribution (verrouillée), applique `change` sur son suivi et l'enregistre.
+ * Le verrou évite que deux modifications simultanées s'écrasent.
  */
-export async function saveDistributionAction(
-  input: SlotRef & {
-    assignment: string[][];
-    strategy: Strategy;
-    minAssistChunk: number;
-    minutesPerArticle: number;
-  },
-): Promise<ActionResult<{ id: string }>> {
+async function updateProgress(
+  storeId: string,
+  distributionId: string,
+  change: (progress: Progress, queues: string[][]) => Progress,
+): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Distribution" WHERE id = ${distributionId} FOR UPDATE`;
+    const d = await tx.distribution.findFirst({ where: { id: distributionId, storeId }, select: { result: true, progress: true } });
+    if (!d) throw new Error("Distribution introuvable.");
+    const queues = (d.result as unknown as StoredDistribution).result.pickers.map((p) => p.orderIds);
+    const next = change(normalizeProgress(d.progress, queues), queues);
+    await tx.distribution.update({ where: { id: distributionId }, data: { progress: next as unknown as Prisma.InputJsonValue } });
+  });
+}
+
+export async function setPickerNameAction(input: {
+  storeId: string;
+  distributionId: string;
+  picker: number;
+  name: string;
+}): Promise<ActionResult> {
   try {
     const user = await authorize(input.storeId);
-    const err = checkSlotRef(input);
-    if (err) return { ok: false, error: err };
-
-    const slot = await prisma.workSlot.findUnique({
-      where: { storeId_date_slot: { storeId: input.storeId, date: toDbDate(input.date), slot: input.slot } },
-      include: { orders: { where: DISPATCH_WHERE, orderBy: { createdAt: "asc" } } },
-    });
-    if (!slot || slot.orders.length === 0) return { ok: false, error: "Aucune commande à distribuer sur ce créneau." };
-    if (input.assignment.length !== slot.pickers) {
-      return { ok: false, error: "Le nombre de pickers a changé : régénérez la distribution." };
-    }
-
-    const minAssistChunk =
-      Number.isFinite(input.minAssistChunk) && input.minAssistChunk >= 0 ? input.minAssistChunk : DEFAULT_MIN_ASSIST_CHUNK;
-    const minutesPerArticle =
-      Number.isFinite(input.minutesPerArticle) && input.minutesPerArticle > 0 ? input.minutesPerArticle : 1;
-    const strategy: Strategy = ["best-fit", "lpt", "manual"].includes(input.strategy) ? input.strategy : "manual";
-
-    const orders = slot.orders.map((o) => ({ id: o.id, reference: o.reference, articles: o.articles }));
-    let result;
-    try {
-      result = evaluateAssignment(
-        orders,
-        input.assignment,
-        { minAssistChunk, maxOrdersPerPicker: MAX_ORDERS_PER_PICKER },
-        strategy,
-      );
-    } catch (e) {
-      return { ok: false, error: e instanceof Error ? e.message : "Distribution obsolète : régénérez-la." };
-    }
-
-    const payload: StoredDistribution = { version: 1, minAssistChunk, minutesPerArticle, orders, result };
-    const saved = await prisma.distribution.create({
-      data: {
-        storeId: input.storeId,
-        date: toDbDate(input.date),
-        slot: input.slot,
-        orderCount: result.totalOrders,
-        totalArticles: result.totalArticles,
-        pickerCount: slot.pickers,
-        makespan: result.makespan,
-        strategy: result.strategy,
-        result: payload as unknown as Prisma.InputJsonValue,
-        createdById: user.id,
-      },
+    assertCanEdit(user.role);
+    if (!Number.isInteger(input.picker) || input.picker < 1 || input.picker > MAX_PICKERS) return { ok: false, error: "Picker invalide." };
+    const name = cleanName(input.name);
+    await updateProgress(input.storeId, input.distributionId, (p) => {
+      const pickerNames = [...p.pickerNames];
+      if (input.picker > pickerNames.length) throw new Error("Picker invalide.");
+      pickerNames[input.picker - 1] = name;
+      return { ...p, pickerNames };
     });
     await refresh(input.storeId);
-    return { ok: true, id: saved.id };
+    return { ok: true };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : "Erreur inattendue." };
+    return fail(e);
   }
 }

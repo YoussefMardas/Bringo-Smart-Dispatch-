@@ -14,25 +14,26 @@ import type {
  *
  * Principe
  * --------
- * 1. Répartition initiale : chaque commande est confiée à UN seul picker.
- *    Deux heuristiques sont construites, puis la meilleure est retenue :
- *      - "best-fit"  : remplissage vers la charge cible (total / pickers).
- *                      Les grosses commandes (>= cible) restent seules, les petites
- *                      sont regroupées pour atteindre la cible sans la dépasser.
- *      - "lpt"       : « plus grosse commande d'abord » sur le picker le moins chargé.
- * 2. Simulation avec renforts : tous les pickers ont la même productivité
- *    (1 article par unité de temps). Dès qu'un picker a fini sa file, il rejoint la
+ * 1. Répartition initiale « flexible » : on ne cherche pas l'égalité des charges.
+ *    Une moitié des pickers (les « chargés ») reçoit une charge supérieure à la moyenne,
+ *    l'autre moitié (les « légers ») une charge réduite (LIGHT_PICKER_FACTOR × la moyenne).
+ *    Les pickers légers terminent plus tôt et restent disponibles pour les imprévus,
+ *    les retards ou les nouvelles commandes. Chaque commande est confiée à UN seul picker,
+ *    dans la limite de `maxOrdersPerPicker`.
+ *    (Les anciennes heuristiques « best-fit » et « lpt », équilibrées, restent exportées
+ *    pour relire l'historique.)
+ * 2. Simulation avec renforts suggérés : tous les pickers ont la même productivité
+ *    (1 article par unité de temps). Dès qu'un picker a fini sa file, il peut rejoindre la
  *    commande en cours qui a le plus d'articles restants par préparateur, tant que
  *    chaque participant garde au moins `minAssistChunk` articles à traiter.
- * 3. Choix : plan au temps de fin estimé le plus court (à un lot d'assistance près),
- *    puis moins de renforts (moins de fragmentation), puis charge initiale maximale
- *    la plus faible.
  *
  * Aucune dépendance à l'UI ni à la base de données.
  */
 
 const EPS = 1e-9;
 export const DEFAULT_MIN_ASSIST_CHUNK = 5;
+/** Part de la charge moyenne confiée à un picker « léger » (les autres se partagent le reste). */
+export const LIGHT_PICKER_FACTOR = 0.5;
 
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
@@ -112,6 +113,55 @@ export function buildBestFitAssignment(orders: OrderInput[], pickers: number, ca
       for (let p = 0; p < pickers; p++) {
         if (result[p].length >= cap) continue;
         if (chosen === -1 || loads[p] + EPS < loads[chosen]) chosen = p;
+      }
+    }
+    result[chosen].push(order.id);
+    loads[chosen] += order.articles;
+  }
+  return result;
+}
+
+/**
+ * Répartition flexible : pickers « chargés » (premiers numéros) et pickers « légers » (derniers).
+ * Les grosses commandes se concentrent sur les pickers chargés (best-fit vers leur cible),
+ * les pickers légers ne prennent que de quoi finir tôt. Contrainte stricte : `cap` commandes par picker.
+ */
+export function buildFlexibleAssignment(orders: OrderInput[], pickers: number, cap = Infinity): Assignment {
+  validate(orders, pickers, cap);
+  const total = orders.reduce((s, o) => s + o.articles, 0);
+  const light = pickers >= 2 ? Math.floor(pickers / 2) : 0;
+  const heavy = pickers - light;
+  const avg = total / pickers;
+  const targets: number[] = Array.from({ length: pickers }, (_, p) =>
+    p < heavy ? (total - avg * LIGHT_PICKER_FACTOR * light) / heavy : avg * LIGHT_PICKER_FACTOR,
+  );
+  const loads: number[] = Array(pickers).fill(0);
+  const result: Assignment = Array.from({ length: pickers }, () => []);
+  const groups = [
+    Array.from({ length: heavy }, (_, i) => i),
+    Array.from({ length: light }, (_, i) => heavy + i),
+  ];
+
+  for (const order of sortedDesc(orders)) {
+    let chosen = -1;
+    // 1) Place sous la cible : d'abord chez les chargés, puis chez les légers (le plus rempli d'abord).
+    for (const group of groups) {
+      for (const p of group) {
+        if (result[p].length >= cap || loads[p] + order.articles > targets[p] + EPS) continue;
+        if (chosen === -1 || loads[p] > loads[chosen] + EPS) chosen = p;
+      }
+      if (chosen !== -1) break;
+    }
+    // 2) Sinon : le picker qui dépasse le moins sa cible (en proportion).
+    if (chosen === -1) {
+      let best = Infinity;
+      for (let p = 0; p < pickers; p++) {
+        if (result[p].length >= cap) continue;
+        const ratio = (loads[p] + order.articles) / Math.max(targets[p], EPS);
+        if (ratio + EPS < best) {
+          best = ratio;
+          chosen = p;
+        }
       }
     }
     result[chosen].push(order.id);
@@ -298,7 +348,7 @@ export function evaluateAssignment(
 // ---------------------------------------------------------------------------
 
 /**
- * Génère la meilleure distribution (répartition initiale + renforts suggérés).
+ * Génère la distribution flexible (répartition initiale + renforts suggérés).
  */
 export function distributeOrders(
   orders: OrderInput[],
@@ -307,22 +357,5 @@ export function distributeOrders(
   const cap = options.maxOrdersPerPicker ?? Infinity;
   validate(orders, options.pickers, cap);
 
-  const candidates: DistributionResult[] = [
-    evaluateAssignment(orders, buildBestFitAssignment(orders, options.pickers, cap), options, "best-fit"),
-    evaluateAssignment(orders, buildLptAssignment(orders, options.pickers, cap), options, "lpt"),
-  ];
-
-  // Deux plans dont les temps de fin diffèrent de moins d'un « lot d'assistance »
-  // sont considérés équivalents : le modèle ne peut pas être plus précis que cette
-  // granularité. On préfère alors le plan avec le moins de renforts (moins de
-  // fragmentation), puis la charge initiale maximale la plus faible, puis l'ordre
-  // des candidats (best-fit d'abord : regroupe les petites commandes).
-  const minChunk = Math.max(0, options.minAssistChunk ?? DEFAULT_MIN_ASSIST_CHUNK);
-  const bestTime = Math.min(...candidates.map((c) => c.makespan));
-  const maxLoad = (r: DistributionResult) => Math.max(0, ...r.pickers.map((p) => p.assignedArticles));
-  const eligible = candidates.filter((c) => c.makespan <= bestTime + minChunk + EPS);
-  eligible.sort(
-    (a, b) => a.assists.length - b.assists.length || maxLoad(a) - maxLoad(b),
-  );
-  return eligible[0];
+  return evaluateAssignment(orders, buildFlexibleAssignment(orders, options.pickers, cap), options, "flexible");
 }

@@ -6,14 +6,15 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/auth";
 import { canAccessStore } from "@/lib/permissions";
 import { isDateString, toDbDate } from "@/lib/slots";
-import { MAX_ORDERS_PER_PICKER } from "@/lib/rules";
+import { MAX_ARTICLES_PER_PICKER, MINUTES_PER_ARTICLE, MAX_ORDERS_PER_PICKER } from "@/lib/rules";
 import { distributeOrders, DEFAULT_MIN_ASSIST_CHUNK } from "@/lib/distribution";
 import type { StoredDistribution } from "@/lib/stored";
 import { DISPATCH_WHERE } from "@/lib/order-status";
 import { bumpVersion } from "@/lib/sync-state";
 import { notifyOps } from "@/lib/notifications";
 import { pickerChangeText } from "@/lib/notification-text";
-import { formatSlot } from "@/lib/slots";
+import { compareSlots, formatSlot } from "@/lib/slots";
+import { pivotOf, rotationPriority } from "@/lib/rotation";
 import { cleanName, defaultProgress, normalizeProgress, type Progress } from "@/lib/tracking";
 
 export type ActionResult<T = undefined> = ({ ok: true } & (T extends undefined ? object : T)) | { ok: false; error: string };
@@ -46,9 +47,9 @@ async function refresh(storeId: string) {
   revalidatePath(`/${storeId}/history`);
 }
 
-/** Seuls le Master Magasin (et le Super Admin) renomment les pickers ; les statuts viennent de Redash, jamais d'une saisie. */
+/** Master Magasin, Master Opérations E-commerce et Super Admin renomment les pickers ; les statuts viennent de Redash, jamais d'une saisie. */
 function assertCanEdit(role: string) {
-  if (role !== "STORE_MASTER" && role !== "SUPER_ADMIN") throw new Error("Seul le Master Magasin peut renommer les pickers.");
+  if (role !== "STORE_MASTER" && role !== "OPS_MASTER" && role !== "SUPER_ADMIN") throw new Error("Vous ne pouvez pas renommer les pickers.");
 }
 
 const fail = (e: unknown): { ok: false; error: string } => ({
@@ -88,12 +89,27 @@ export async function generateDistributionAction(input: SlotRef & { pickers: num
       };
     }
 
+    // Rotation du pivot : charge réelle des créneaux précédents du même jour (dernière distribution de chaque créneau).
+    const sameDay = await prisma.distribution.findMany({
+      where: { storeId: input.storeId, date, slot: { not: input.slot } },
+      orderBy: { createdAt: "desc" },
+      select: { slot: true, result: true },
+    });
+    const latestBySlot = new Map<string, number[]>();
+    for (const d of sameDay) {
+      if (latestBySlot.has(d.slot) || compareSlots(d.slot, input.slot) >= 0) continue;
+      latestBySlot.set(d.slot, (d.result as unknown as StoredDistribution).result.pickers.map((p) => p.assignedArticles));
+    }
+    const priority = rotationPriority([...latestBySlot.values()], input.pickers);
+
     let result;
     try {
       result = distributeOrders(orders, {
         pickers: input.pickers,
         minAssistChunk: DEFAULT_MIN_ASSIST_CHUNK,
         maxOrdersPerPicker: MAX_ORDERS_PER_PICKER,
+        maxArticlesPerPicker: MAX_ARTICLES_PER_PICKER,
+        priority,
       });
     } catch (e) {
       return fail(e);
@@ -112,9 +128,10 @@ export async function generateDistributionAction(input: SlotRef & { pickers: num
     const payload: StoredDistribution = {
       version: 1,
       minAssistChunk: DEFAULT_MIN_ASSIST_CHUNK,
-      minutesPerArticle: 1,
+      minutesPerArticle: MINUTES_PER_ARTICLE,
       orders,
       result,
+      pivot: pivotOf(priority) || undefined,
     };
     const before = slot.pickers;
     const saved = await prisma.$transaction(async (tx) => {

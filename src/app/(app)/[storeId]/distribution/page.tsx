@@ -46,7 +46,7 @@ export default async function DistributionPage({ params, searchParams }: PagePro
       .join("|");
   const outdated = stored !== null && signature(stored.orders) !== signature(current);
   const live = stored ? await loadLiveStatuses(storeId, stored.orders.map((o) => o.id)) : null;
-  const canEdit = user.role === "STORE_MASTER" || user.role === "SUPER_ADMIN";
+  const canEdit = user.role === "STORE_MASTER" || user.role === "OPS_MASTER" || user.role === "SUPER_ADMIN";
 
   return (
     <div className="flex flex-col gap-6">
@@ -82,6 +82,7 @@ export default async function DistributionPage({ params, searchParams }: PagePro
 
           <ResultView
             result={stored.result}
+            pivot={stored.pivot}
             orders={stored.orders}
             minutesPerArticle={stored.minutesPerArticle}
             tracking={{

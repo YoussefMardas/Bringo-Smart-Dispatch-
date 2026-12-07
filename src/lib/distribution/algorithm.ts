@@ -126,21 +126,36 @@ export function buildBestFitAssignment(orders: OrderInput[], pickers: number, ca
  * Les grosses commandes se concentrent sur les pickers chargés (best-fit vers leur cible),
  * les pickers légers ne prennent que de quoi finir tôt. Contrainte stricte : `cap` commandes par picker.
  */
-export function buildFlexibleAssignment(orders: OrderInput[], pickers: number, cap = Infinity): Assignment {
+export interface FlexibleOptions {
+  /**
+   * Ordre des pickers (indices 0-based) du plus chargé au plus léger : les premiers reçoivent une charge
+   * supérieure à la moyenne, le dernier est le « pivot » (réserve pour les imprévus). Défaut : 0, 1, 2…
+   */
+  priority?: number[];
+  /** Plafond souhaité d'articles par picker (2 h à 2 min/article = 60) : respecté dans la mesure du possible. */
+  maxArticles?: number;
+}
+
+export function buildFlexibleAssignment(orders: OrderInput[], pickers: number, cap = Infinity, opts: FlexibleOptions = {}): Assignment {
   validate(orders, pickers, cap);
+  const priority = opts.priority ?? Array.from({ length: pickers }, (_, i) => i);
+  if (priority.length !== pickers || new Set(priority).size !== pickers || priority.some((p) => !Number.isInteger(p) || p < 0 || p >= pickers)) {
+    throw new Error("L'ordre de priorité des pickers est invalide.");
+  }
+  const softCap = opts.maxArticles ?? Infinity;
   const total = orders.reduce((s, o) => s + o.articles, 0);
   const light = pickers >= 2 ? Math.floor(pickers / 2) : 0;
   const heavy = pickers - light;
   const avg = total / pickers;
-  const targets: number[] = Array.from({ length: pickers }, (_, p) =>
-    p < heavy ? (total - avg * LIGHT_PICKER_FACTOR * light) / heavy : avg * LIGHT_PICKER_FACTOR,
-  );
+  const pivot = pickers >= 2 ? priority[pickers - 1] : -1;
+  const targets: number[] = Array(pickers).fill(0);
+  priority.forEach((picker, rank) => {
+    const t = rank < heavy ? (total - avg * LIGHT_PICKER_FACTOR * light) / heavy : avg * LIGHT_PICKER_FACTOR;
+    targets[picker] = Math.min(t, softCap);
+  });
   const loads: number[] = Array(pickers).fill(0);
   const result: Assignment = Array.from({ length: pickers }, () => []);
-  const groups = [
-    Array.from({ length: heavy }, (_, i) => i),
-    Array.from({ length: light }, (_, i) => heavy + i),
-  ];
+  const groups = [priority.slice(0, heavy), priority.slice(heavy)];
 
   for (const order of sortedDesc(orders)) {
     let chosen = -1;
@@ -152,15 +167,22 @@ export function buildFlexibleAssignment(orders: OrderInput[], pickers: number, c
       }
       if (chosen !== -1) break;
     }
-    // 2) Sinon : le picker qui dépasse le moins sa cible (en proportion).
+    // 2) Sinon : d'abord sous le plafond (2 h), puis au plus proche ; le picker qui dépasse le moins sa cible
+    //    (en proportion) est préféré, et le pivot n'est sollicité qu'en dernier à plafond égal.
     if (chosen === -1) {
-      let best = Infinity;
-      for (let p = 0; p < pickers; p++) {
-        if (result[p].length >= cap) continue;
-        const ratio = (loads[p] + order.articles) / Math.max(targets[p], EPS);
-        if (ratio + EPS < best) {
-          best = ratio;
-          chosen = p;
+      search: for (const underCap of [true, false]) {
+        for (const sparePivot of pivot >= 0 ? [true, false] : [false]) {
+          let best = Infinity;
+          for (let p = 0; p < pickers; p++) {
+            if (result[p].length >= cap || (sparePivot && p === pivot)) continue;
+            if (underCap && loads[p] + order.articles > softCap + EPS) continue;
+            const ratio = (loads[p] + order.articles) / Math.max(targets[p], EPS);
+            if (ratio + EPS < best) {
+              best = ratio;
+              chosen = p;
+            }
+          }
+          if (chosen !== -1) break search;
         }
       }
     }
@@ -357,5 +379,9 @@ export function distributeOrders(
   const cap = options.maxOrdersPerPicker ?? Infinity;
   validate(orders, options.pickers, cap);
 
-  return evaluateAssignment(orders, buildFlexibleAssignment(orders, options.pickers, cap), options, "flexible");
+  const assignment = buildFlexibleAssignment(orders, options.pickers, cap, {
+    priority: options.priority,
+    maxArticles: options.maxArticlesPerPicker,
+  });
+  return evaluateAssignment(orders, assignment, options, "flexible");
 }

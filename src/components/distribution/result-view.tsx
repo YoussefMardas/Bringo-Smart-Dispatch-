@@ -12,6 +12,7 @@ import {
   pickerLabel,
   type Progress,
 } from "@/lib/tracking";
+import { PickerTimeline } from "@/components/distribution/picker-timeline";
 import { AssignmentTable } from "@/components/distribution/assignment-table";
 import { ORDER_STATUS_STYLE, PICKER_STATUS_STYLE } from "@/components/distribution/status-style";
 
@@ -20,12 +21,14 @@ interface ResultViewProps {
   orders: OrderInput[];
   /** Conversion d'estimation : minutes par article et par picker. */
   minutesPerArticle: number;
+  /** Picker de réserve (numéro 1-based). */
+  pivot?: number;
   /** Suivi en direct (statuts, noms). Absent : aucun suivi affiché. */
   tracking?: { storeId: string; distributionId: string; progress: Progress; canEdit: boolean; sourceHasProgress?: boolean };
 }
 
 /** Affichage commun : distribution du créneau (avec suivi en direct) ou distribution de l'historique. */
-export function ResultView({ result, orders, minutesPerArticle, tracking }: ResultViewProps) {
+export function ResultView({ result, orders, minutesPerArticle, pivot, tracking }: ResultViewProps) {
   const min = (units: number) => fmtMinutes(units * minutesPerArticle);
   const queues = result.pickers.map((p) => p.orderIds);
   const progress = tracking?.progress ?? defaultProgress(queues);
@@ -138,10 +141,19 @@ export function ResultView({ result, orders, minutesPerArticle, tracking }: Resu
       <Card>
         <CardHeader>
           <CardTitle>Chronologie estimée</CardTitle>
-          <CardDescription>Chaque ligne est un picker ; les blocs ambrés sont des renforts.</CardDescription>
+          <CardDescription>
+            Un picker par ligne, ses commandes en colis alignés avec leur Order ID. Le colis se ferme et devient vert quand Redash indique la commande terminée (Done).
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <Timeline result={result} minutesPerArticle={minutesPerArticle} names={names} />
+          <PickerTimeline
+            result={result}
+            orders={orders}
+            progress={progress}
+            minutesPerArticle={minutesPerArticle}
+            pivot={pivot}
+            rename={tracking?.canEdit ? { storeId: tracking.storeId, distributionId: tracking.distributionId } : null}
+          />
         </CardContent>
       </Card>
     </div>
@@ -156,52 +168,6 @@ function Legend({ items }: { items: { dot: string; label: string }[] }) {
           <span className={`inline-block h-2.5 w-2.5 rounded-full ${i.dot}`} /> {i.label}
         </span>
       ))}
-    </div>
-  );
-}
-
-function Timeline({ result, minutesPerArticle, names }: { result: DistributionResult; minutesPerArticle: number; names: string[] }) {
-  const total = Math.max(result.makespan, 1e-9);
-  const min = (units: number) => fmtMinutes(units * minutesPerArticle);
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * total);
-
-  return (
-    <div className="flex flex-col gap-2">
-      {result.pickers.map((p) => (
-        <div key={p.picker} className="grid grid-cols-[7rem_1fr] items-center gap-3">
-          <span className="truncate text-sm font-semibold">{pickerLabel(names, p.picker)}</span>
-          <div className="relative h-7 rounded bg-muted">
-            {result.segments
-              .filter((s) => s.picker === p.picker)
-              .map((s, i) => (
-                <div
-                  key={i}
-                  title={`${s.reference} — ${s.kind === "assist" ? "renfort" : "commande propre"} (${min(s.start)} → ${min(s.end)})`}
-                  className={`absolute top-0.5 bottom-0.5 overflow-hidden rounded px-1 text-[10px] leading-6 ${
-                    s.kind === "assist" ? "bg-accent text-[#1b1203]" : "bg-primary text-primary-foreground"
-                  }`}
-                  style={{ left: `${(s.start / total) * 100}%`, width: `${((s.end - s.start) / total) * 100}%` }}
-                >
-                  {s.reference}
-                </div>
-              ))}
-          </div>
-        </div>
-      ))}
-      <div className="grid grid-cols-[7rem_1fr] gap-3">
-        <span />
-        <div className="relative h-4 text-[10px] text-muted-foreground">
-          {ticks.map((t, i) => (
-            <span
-              key={i}
-              className="absolute -translate-x-1/2 first:translate-x-0 last:-translate-x-full"
-              style={{ left: `${(t / total) * 100}%` }}
-            >
-              {min(t)}
-            </span>
-          ))}
-        </div>
-      </div>
     </div>
   );
 }

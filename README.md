@@ -182,3 +182,21 @@ src/app/(app)/settings/      magasins et utilisateurs (Super Admin)
 - Pas de gestion de mot de passe oublié ni de modification/suppression d'utilisateurs (création seulement).
 - Les renforts rejoignent uniquement une commande déjà en cours : une commande qui n'a pas encore démarré n'est jamais « volée » à la file d'un autre picker (la répartition initiale s'en charge).
 - Les composants UI sont écrits à la main dans le style shadcn/ui (le CLI `shadcn` n'est pas requis) ; `components.json` permet d'en ajouter avec `npx shadcn add`.
+
+## Interface
+
+Design bleu marine / orange ambré (DM Sans + JetBrains Mono), cartes blanches arrondies, barre supérieure avec contrôle segmenté (Dashboard · Dispatch · Historique), panneau magasins à gauche (tiroir sur mobile), mode sombre (bouton lune, choix mémorisé). Les tokens sont dans `src/app/globals.css`.
+
+## Dispatch et suivi
+
+- Dashboard / Dispatch : saisir **Number of Pickers** puis **Générer la distribution** ; la distribution est calculée côté serveur, enregistrée, et la page de dispatch s'ouvre.
+- Répartition **flexible** (`src/lib/distribution/algorithm.ts`) : la moitié des pickers prend une charge supérieure à la moyenne, l'autre moitié une charge réduite (50 % de la moyenne) et finit plus tôt, pour rester disponible face aux imprévus ; 3 commandes maximum par picker.
+- Suivi en direct : les statuts des commandes viennent **de Redash** (`src/lib/order-progress.ts` : « Status Préparation », « Heure fin préparation », « Status »…) et le statut des pickers en est déduit (vert Disponible, jaune Presque terminé, rouge Chargé / En retard). Aucune saisie manuelle des statuts ; les comptes les voient à jour après chaque synchronisation. Seuls les noms des pickers sont saisis par le Master Magasin (`Distribution.progress`).
+- Migration à appliquer : `npm run db:deploy` (ajoute `Distribution.progress`).
+
+## Répartition 2 h, pivot et chronologie animée
+
+- **Limites** : 3 commandes max par picker (règle stricte) ; 2 h de préparation max à 2 min/article (60 articles) en objectif souple.
+- **Pivot** : le picker le moins chargé du créneau garde une charge réduite pour les imprévus. Au créneau suivant, la priorité est calculée sur la charge réelle cumulée des créneaux précédents du jour (le plus chargé avant devient le pivot).
+- **Chronologie** : une ligne par picker (avatar + nom modifiable par Master Opérations/Magasin/Super Admin), colis alignés avec l'Order ID dessous. Colis vert et fermé = commande Done dans Redash. Redash ne fournit que le statut de la commande : le remplissage en boules d'une commande « en cours » est indicatif.
+- Un picker dont toutes les commandes sont terminées est signalé comme pouvant aider.

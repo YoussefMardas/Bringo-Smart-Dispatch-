@@ -26,6 +26,10 @@ export interface DistributionOptions {
    * Contrainte stricte de la répartition initiale ; les renforts n'attribuent pas de commande.
    */
   maxOrdersPerPicker?: number;
+  /** Plafond souhaité d'articles par picker (soft) : la répartition le respecte dans la mesure du possible. */
+  maxArticlesPerPicker?: number;
+  /** Ordre des pickers (indices 0-based) du plus chargé au plus léger ; le dernier est le pivot. */
+  priority?: number[];
 }
 
 /** Répartition initiale : un tableau par picker contenant les ids de commandes. */

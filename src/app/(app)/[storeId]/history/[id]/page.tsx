@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { getStoreOrNotFound } from "@/lib/permissions";
 import { formatDateFr, formatSlot, fromDbDate } from "@/lib/slots";
 import type { StoredDistribution } from "@/lib/stored";
+import { normalizeProgress } from "@/lib/tracking";
+import { loadLiveStatuses } from "@/lib/live-progress";
 import { ResultView } from "@/components/distribution/result-view";
 
 export default async function HistoryDetailPage({ params }: { params: Promise<{ storeId: string; id: string }> }) {
@@ -20,6 +22,7 @@ export default async function HistoryDetailPage({ params }: { params: Promise<{ 
   if (!item) notFound();
 
   const stored = item.result as unknown as StoredDistribution;
+  const live = await loadLiveStatuses(storeId, stored.orders.map((o) => o.id));
 
   return (
     <div className="flex flex-col gap-6">
@@ -31,7 +34,23 @@ export default async function HistoryDetailPage({ params }: { params: Promise<{ 
         title={`Distribution du ${formatDateFr(fromDbDate(item.date))}`}
         description={`${formatSlot(item.slot)} · ${item.pickerCount} pickers`}
       />
-      <ResultView result={stored.result} orders={stored.orders} minutesPerArticle={stored.minutesPerArticle} />
+      <ResultView
+        result={stored.result}
+        pivot={stored.pivot}
+        orders={stored.orders}
+        minutesPerArticle={stored.minutesPerArticle}
+        tracking={{
+          storeId,
+          distributionId: item.id,
+          progress: normalizeProgress(
+            item.progress,
+            stored.result.pickers.map((p) => p.orderIds),
+            live.statuses,
+          ),
+          canEdit: false,
+          sourceHasProgress: live.hasColumns,
+        }}
+      />
     </div>
   );
 }

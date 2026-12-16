@@ -36,7 +36,7 @@ export default async function HistoryDetailPage({ params }: { params: Promise<{ 
       />
       <ResultView
         result={stored.result}
-        pivot={stored.pivot}
+       
         orders={stored.orders}
         minutesPerArticle={stored.minutesPerArticle}
         tracking={{

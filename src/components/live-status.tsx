@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { usePortalBase } from "@/lib/use-portal";
 import { markAllReadAction } from "@/app/(app)/notifications/actions";
 
-const POLL_MS = 10_000;
+const POLL_MS = 5_000;
 
 interface NotificationItem {
   id: string;

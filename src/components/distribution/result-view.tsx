@@ -12,7 +12,6 @@ import {
   pickerLabel,
   type Progress,
 } from "@/lib/tracking";
-import { PickerTimeline } from "@/components/distribution/picker-timeline";
 import { AssignmentTable } from "@/components/distribution/assignment-table";
 import { ORDER_STATUS_STYLE, PICKER_STATUS_STYLE } from "@/components/distribution/status-style";
 
@@ -21,14 +20,12 @@ interface ResultViewProps {
   orders: OrderInput[];
   /** Conversion d'estimation : minutes par article et par picker. */
   minutesPerArticle: number;
-  /** Picker de réserve (numéro 1-based). */
-  pivot?: number;
   /** Suivi en direct (statuts, noms). Absent : aucun suivi affiché. */
   tracking?: { storeId: string; distributionId: string; progress: Progress; canEdit: boolean; sourceHasProgress?: boolean };
 }
 
 /** Affichage commun : distribution du créneau (avec suivi en direct) ou distribution de l'historique. */
-export function ResultView({ result, orders, minutesPerArticle, pivot, tracking }: ResultViewProps) {
+export function ResultView({ result, orders, minutesPerArticle, tracking }: ResultViewProps) {
   const min = (units: number) => fmtMinutes(units * minutesPerArticle);
   const queues = result.pickers.map((p) => p.orderIds);
   const progress = tracking?.progress ?? defaultProgress(queues);
@@ -138,24 +135,6 @@ export function ResultView({ result, orders, minutesPerArticle, pivot, tracking 
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Chronologie estimée</CardTitle>
-          <CardDescription>
-            Un picker par ligne, ses commandes en colis alignés avec leur Order ID. Le colis se ferme et devient vert quand Redash indique la commande terminée (Done).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <PickerTimeline
-            result={result}
-            orders={orders}
-            progress={progress}
-            minutesPerArticle={minutesPerArticle}
-            pivot={pivot}
-            rename={tracking?.canEdit ? { storeId: tracking.storeId, distributionId: tracking.distributionId } : null}
-          />
-        </CardContent>
-      </Card>
     </div>
   );
 }

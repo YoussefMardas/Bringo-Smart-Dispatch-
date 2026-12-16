@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { backoffDelay } from "@/lib/retry";
 
 const ID = "main";
-export const SUCCESS_INTERVAL_MS = Number(process.env.SYNC_INTERVAL_SECONDS ?? 60) * 1000 || 60_000;
+export const SUCCESS_INTERVAL_MS = Number(process.env.SYNC_INTERVAL_SECONDS ?? 30) * 1000 || 30_000;
 const LOCK_MS = 75_000; // un peu plus que le délai maximal d'une fonction (60 s) : un verrou orphelin expire vite
 
 export interface SyncSummary {

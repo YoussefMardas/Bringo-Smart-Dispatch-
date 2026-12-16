@@ -82,7 +82,7 @@ export default async function DistributionPage({ params, searchParams }: PagePro
 
           <ResultView
             result={stored.result}
-            pivot={stored.pivot}
+           
             orders={stored.orders}
             minutesPerArticle={stored.minutesPerArticle}
             tracking={{

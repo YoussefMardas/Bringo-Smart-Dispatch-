@@ -3,6 +3,7 @@ import { parseRedashCsv } from "@/lib/order-source";
 import { ingestRows, MAX_ROWS_PER_CHUNK, type ImportRow } from "@/lib/ingest";
 import { ensureStoreAccounts } from "@/lib/accounts";
 import { notifyOps } from "@/lib/notifications";
+import { autoAssignNewOrders } from "@/lib/auto-assign";
 import { finishSync, tryAcquireSync, type SyncSummary } from "@/lib/sync-state";
 
 /** URL du CSV Redash (contient la clé d'API) : variable d'environnement serveur uniquement, jamais envoyée au navigateur. */
@@ -13,7 +14,42 @@ export const sourceConfigured = () => sourceUrl() !== "";
 /** Retire toute clé d'API d'un message d'erreur avant de l'enregistrer ou de l'afficher. */
 const scrub = (msg: string) => msg.replace(/api_key=[^&\s"')]+/gi, "api_key=***").replace(/https?:\/\/\S+/g, "[source]");
 
+/**
+ * Cause principale des « nouvelles commandes qui apparaissent avec 20 minutes de retard » : l'URL `results.csv` de Redash
+ * renvoie le DERNIER RÉSULTAT EN CACHE de la requête, qui n'est recalculé que selon la planification propre à Redash.
+ * On demande donc à Redash d'exécuter la requête (max_age = 0) avant de lire le CSV. Au mieux, jamais bloquant :
+ * si la clé n'a pas le droit d'exécuter (HTTP 403) ou si Redash est lent, on lit le dernier résultat disponible.
+ * Désactivable avec REDASH_REFRESH=0 ; au plus une exécution par minute.
+ */
+let lastRefreshAt = 0;
+async function refreshRedashQuery(): Promise<void> {
+  if (process.env.REDASH_REFRESH === "0" || Date.now() - lastRefreshAt < 60_000) return;
+  lastRefreshAt = Date.now();
+  try {
+    const u = new URL(sourceUrl());
+    const m = u.pathname.match(/^(.*)\/api\/queries\/(\d+)\//);
+    const key = u.searchParams.get("api_key");
+    if (!m || !key) return;
+    const base = `${u.origin}${m[1]}/api`;
+    const headers = { Authorization: `Key ${key}`, "Content-Type": "application/json" };
+    const res = await fetch(`${base}/queries/${m[2]}/results`, { method: "POST", headers, body: JSON.stringify({ max_age: 0 }), cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return;
+    const data = (await res.json()) as { job?: { id?: string } };
+    const jobId = data.job?.id;
+    for (let i = 0; jobId && i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 1_000));
+      const j = await fetch(`${base}/jobs/${jobId}`, { headers, cache: "no-store", signal: AbortSignal.timeout(8_000) });
+      if (!j.ok) return;
+      const status = ((await j.json()) as { job?: { status?: number } }).job?.status;
+      if (status === 3 || status === 4) return; // 3 = terminé, 4 = échec
+    }
+  } catch {
+    // Silencieux : on lira le dernier résultat disponible.
+  }
+}
+
 async function fetchCsv(): Promise<string> {
+  await refreshRedashQuery();
   let res: Response;
   try {
     res = await fetch(sourceUrl(), { cache: "no-store", signal: AbortSignal.timeout(20_000), headers: { Accept: "text/csv" } });
@@ -58,6 +94,14 @@ async function runOnce(): Promise<{ summary: SyncSummary; changed: boolean }> {
   console.log(`[source-sync] lecture ${tFetch} ms, total ingestion ${Date.now() - started} ms, ${rows.length} commandes Hyper`);
   if (failures.length) throw new Error(`Import partiel, ${failures.length} lot(s) en échec (${failures[0]}). Nouvelle tentative automatique.`);
 
+  // Nouvelles commandes d'un créneau déjà dispatché : affectées seules au picker le moins chargé (sans relancer le dispatch).
+  let autoAssigned = 0;
+  try {
+    autoAssigned = await autoAssignNewOrders();
+  } catch (e) {
+    console.error("[auto-assign]", e);
+  }
+
   // Chaque Hyper reçoit son compte Master Magasin (mot de passe temporaire : à générer dans « Comptes magasins »).
   const accounts = await ensureStoreAccounts();
   if (accounts.length > 0) {
@@ -69,7 +113,7 @@ async function runOnce(): Promise<{ summary: SyncSummary; changed: boolean }> {
   }
 
   return {
-    changed: added + updated > 0 || accounts.length > 0,
+    changed: added + updated > 0 || accounts.length > 0 || autoAssigned > 0,
     summary: {
       at: new Date().toISOString(),
       durationMs: Date.now() - started,
@@ -87,7 +131,7 @@ async function runOnce(): Promise<{ summary: SyncSummary; changed: boolean }> {
 
 /**
  * Lance une synchronisation si la source est configurée et qu'une passe est due (verrou + planification en base).
- * Succès : prochaine passe dans 60 s. Échec : l'erreur est enregistrée (visible dans la barre de statut) et la
+ * Succès : prochaine passe dans 30 s (SYNC_INTERVAL_SECONDS). Échec : l'erreur est enregistrée (visible dans la barre de statut) et la
  * passe est relancée automatiquement après 5, 10, 20, 40 puis 60 s.
  */
 export async function syncIfDue(): Promise<void> {

@@ -14,11 +14,22 @@ const norm = (v: unknown) =>
     .trim();
 
 /** Colonnes qui renseignent l'avancement : si aucune n'existe dans la source, le suivi ne peut pas évoluer. */
-export const PROGRESS_COLUMNS = ["Status Préparation", "Heure fin préparation", "Order Preparation End"] as const;
+export const PROGRESS_COLUMNS = [
+  "Status Préparation",
+  "Heure fin préparation",
+  "Order Preparation End",
+  "Heure début préparation",
+  "Order Preparation Start",
+] as const;
+
+/** Colonnes dont une valeur renseignée signifie qu'un picker a pris la commande (début de préparation). */
+const START_COLUMNS = ["Heure début préparation", "Heure debut préparation", "Order Preparation Start", "Preparation Start", "Picking Start", "Début préparation"];
+/** Colonnes d'état du picker / de la commande contenant « en cours », « préparation »… */
+const STATE_COLUMNS = ["Etat Picker", "Status Picker", "Picker Status", "Status Préparation"];
 
 const DONE = /termin|pret|fini|complet|livr|charg|cloture|deliver|done|ready/;
 const LATE = /retard|late|depass/;
-const STARTED = /en cours|cours de|prepar|demarr|debut|commenc|start|progress/;
+const STARTED = /en cours|cours de|prepar|demarr|debut|commenc|start|progress|picking|picked up/;
 const NOT_STARTED = /non |pas |attente|a preparer|en attente|pending|aucun|^non$/;
 
 export function hasProgressColumns(raw: Record<string, unknown> | null | undefined): boolean {
@@ -39,5 +50,9 @@ export function orderProgressFromRaw(raw: Record<string, unknown> | null | undef
   if (LATE.test(prep) || LATE.test(general)) return "DELAYED";
   if (status === "LATE") return "DELAYED";
   if (prep && !NOT_STARTED.test(prep) && STARTED.test(prep)) return "IN_PROGRESS";
+  // « En cours » : l'heure de début de préparation est renseignée dans la source, ou l'état du picker l'indique.
+  if (general && !NOT_STARTED.test(general) && STARTED.test(general)) return "IN_PROGRESS";
+  if (START_COLUMNS.some((c) => norm(raw?.[c]))) return "IN_PROGRESS";
+  if (STATE_COLUMNS.some((c) => { const v = norm(raw?.[c]); return v && !NOT_STARTED.test(v) && STARTED.test(v); })) return "IN_PROGRESS";
   return "PENDING";
 }

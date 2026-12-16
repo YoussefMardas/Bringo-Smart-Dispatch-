@@ -179,27 +179,3 @@ body {
   scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent;
 }
 
-/* Chronologie animée : préparateurs et colis */
-@keyframes avatar-bob {
-  0%, 100% { transform: translate(0, 0) rotate(0deg); }
-  25% { transform: translate(5px, -3px) rotate(2deg); }
-  50% { transform: translate(10px, 0) rotate(0deg); }
-  75% { transform: translate(5px, -3px) rotate(-2deg); }
-}
-@keyframes ball-drop {
-  0% { transform: translateY(-26px); opacity: 0; }
-  70% { transform: translateY(2px); opacity: 1; }
-  100% { transform: translateY(0); opacity: 1; }
-}
-@keyframes parcel-done {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.09); }
-  100% { transform: scale(1); }
-}
-.avatar-bob { animation: avatar-bob 1.3s ease-in-out infinite; }
-.ball-drop { animation: ball-drop 0.4s ease-out both; transform-box: fill-box; }
-.parcel-done { animation: parcel-done 0.6s ease-out; }
-.parcel-fill { transition: fill 0.6s ease, stroke 0.6s ease, fill-opacity 0.6s ease; }
-@media (prefers-reduced-motion: reduce) {
-  .avatar-bob, .ball-drop, .parcel-done { animation: none; }
-}
